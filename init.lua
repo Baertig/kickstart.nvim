@@ -199,6 +199,7 @@ require('lazy').setup({
       require('which-key').add {
         { '<leader>c', group = '[C]ode' },
         { '<leader>d', group = '[D]ocument' },
+        { '<leader>g', group = '[G]itHub', mode = { 'n', 'x' } },
         { '<leader>r', group = '[R]ename' },
         { '<leader>s', group = '[S]earch' },
         { '<leader>w', group = '[W]orkspace' },
@@ -662,6 +663,7 @@ require('lazy').setup({
   require 'kickstart.plugins.gitsigns', -- adds gitsigns recommend keymaps
 
   require 'custom.plugins.toggle-term',
+  require 'custom.plugins.octo',
   require 'custom.plugins.substiute',
   require 'custom.plugins.treesj',
   require 'custom.plugins.zen-mode',
