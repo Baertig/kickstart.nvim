@@ -2,6 +2,49 @@ local function mapping(lhs, desc, mode)
   return { lhs = lhs, desc = desc, mode = mode }
 end
 
+local function open_jira_ticket()
+  local function open_branch_ticket(branch)
+    local ticket = branch:match '^[^/]+/([A-Z][A-Z0-9]*%-%d+)%-'
+    if not ticket then
+      vim.notify('No Jira ticket found in branch: ' .. branch, vim.log.levels.WARN)
+      return
+    end
+
+    local _, err = vim.ui.open('https://leanix.atlassian.net/browse/' .. ticket)
+    if err then
+      vim.notify('Could not open Jira: ' .. err, vim.log.levels.ERROR)
+    end
+  end
+
+  -- Browsing another PR must use its source branch, not the local checkout.
+  local buffer = require('octo.utils').get_current_buffer()
+  if buffer and buffer:isPullRequest() then
+    open_branch_ticket(buffer:pullRequest().headRefName)
+    return
+  end
+
+  local review = require('octo.reviews').get_current_review()
+  if review then
+    open_branch_ticket(review.pull_request.head_ref_name)
+    return
+  end
+
+  vim.system({ 'git', 'branch', '--show-current' }, { text = true }, function(result)
+    vim.schedule(function()
+      if result.code ~= 0 then
+        vim.notify('Could not determine the current Git branch', vim.log.levels.WARN)
+        return
+      end
+      local branch = vim.trim(result.stdout)
+      if branch == '' then
+        vim.notify('No current Git branch (detached HEAD)', vim.log.levels.WARN)
+        return
+      end
+      open_branch_ticket(branch)
+    end)
+  end)
+end
+
 local discussion = {
   add_comment = mapping('<leader>ga', 'GitHub: add comment'),
   add_reply = mapping('<leader>gr', 'GitHub: reply to comment'),
@@ -27,6 +70,7 @@ return {
     'nvim-tree/nvim-web-devicons',
   },
   keys = {
+    { '<leader>gj', open_jira_ticket, desc = 'GitHub: open Jira ticket' },
     { '<leader>gp', '<cmd>Octo pr<CR>', desc = 'GitHub: open branch PR' },
     { '<leader>gl', '<cmd>Octo pr list<CR>', desc = 'GitHub: select PR' },
     { '<leader>gn', '<cmd>!gh pr create --web<CR>', desc = 'GitHub: create PR in browser' },
