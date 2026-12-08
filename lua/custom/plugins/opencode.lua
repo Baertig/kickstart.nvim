@@ -124,6 +124,11 @@ return {
     local prompt_windows = { ['@this: '] = {}, ['@buffer: '] = {} }
     local recent_models = {}
 
+    -- OpenCode's `tokyonight` (dark) agent palette: purple, orange, green, blue,
+    -- red. Agents without an explicit color take palette[position], so build is
+    -- purple and plan is blue. Update this if the OpenCode theme changes.
+    local agent_palette = { '#c099ff', '#ff966c', '#c3e88d', '#82aaff', '#ff757f' }
+
     local function model_key(model)
       return model and (model.providerID .. '/' .. model.id .. (model.variant and '#' .. model.variant or '')) or 'session model'
     end
@@ -430,59 +435,143 @@ return {
         end)
       end
 
-      local loading_agents = false
-      local function pick_agent()
-        if draft.sending or loading_agents or not win:valid() then
+      -- The window-local winhighlight Snacks applied, so the agent colors
+      -- can be swapped without touching any other prompt window.
+      local base_winhl
+      local function style_border()
+        if not win or not win:valid() then
           return
         end
-        local was_insert = vim.api.nvim_get_mode().mode:sub(1, 1) == 'i'
+        base_winhl = base_winhl or vim.wo[win.win].winhighlight
+        local winhl = base_winhl
+        if draft.agent_color then
+          local parts = {}
+          for entry in vim.gsplit(base_winhl, ',', { plain = true, trimempty = true }) do
+            local from = entry:match '^([^:]+):'
+            if from ~= 'FloatBorder' and from ~= 'FloatTitle' and from ~= 'FloatFooter' then
+              table.insert(parts, entry)
+            end
+          end
+          -- Keep each group's own background and attributes; only recolor the text.
+          for from, source in pairs { FloatBorder = 'FloatBorder', FloatTitle = 'SnacksTitle', FloatFooter = 'SnacksFooter' } do
+            local group = 'OpencodeAsk' .. from:sub(6) .. draft.agent_color:sub(2)
+            local hl = vim.api.nvim_get_hl(0, { name = source, link = false })
+            hl.fg = tonumber(draft.agent_color:sub(2), 16)
+            vim.api.nvim_set_hl(0, group, hl)
+            table.insert(parts, from .. ':' .. group)
+          end
+          winhl = table.concat(parts, ',')
+        end
+        vim.wo[win.win].winhighlight = winhl
+      end
+
+      local function set_agent(choice)
+        draft.agent = choice.agent
+        draft.agent_color = choice.color
+        win:set_title(prompt_title(draft), 'left')
+        style_border()
+      end
+
+      -- Agents are project-scoped and fetched once per prompt window.
+      local agents, loading_agents
+      local function with_agents(callback)
+        if draft.sending or not win:valid() then
+          return
+        end
+        if agents then
+          callback(agents)
+          return
+        end
+        if loading_agents then
+          return
+        end
         loading_agents = true
         server
           :request('/api/agent?location%5Bdirectory%5D=' .. vim.uri_encode(draft.cwd), 'GET')
           :next(function(response)
+            loading_agents = false
             if draft.sending or not win:valid() then
               return
             end
-            local choices = {}
+            agents = {}
+            -- OpenCode colors an agent by its position in the full visible
+            -- list (subagents included) unless the agent sets its own color.
+            local position = 0
             for _, agent in ipairs(response and response.data or {}) do
-              if not agent.hidden and (agent.mode == 'primary' or agent.mode == 'all') then
-                local name = agent.name or agent.id
-                table.insert(choices, { agent = agent.id, label = name == agent.id and name or (name .. ' · ' .. agent.id) })
+              if not agent.hidden then
+                position = position + 1
+                if agent.mode == 'primary' or agent.mode == 'all' then
+                  local name = agent.name or agent.id
+                  local explicit = type(agent.color) == 'string' and agent.color:match '^#%x%x%x%x%x%x$'
+                  table.insert(agents, {
+                    agent = agent.id,
+                    label = name == agent.id and name or (name .. ' · ' .. agent.id),
+                    color = explicit or agent_palette[(position - 1) % #agent_palette + 1],
+                  })
+                end
               end
             end
-            local ranks = { build = 1, plan = 2 }
-            table.sort(choices, function(a, b)
-              local first, second = ranks[a.agent] or math.huge, ranks[b.agent] or math.huge
-              return first ~= second and first < second or first == second and a.label < b.label
-            end)
-            table.insert(choices, 1, { label = 'Use session agent (no override)' })
-            return require('opencode.promise.ui').select(choices, {
+            callback(agents)
+          end)
+          :catch(function(err)
+            loading_agents = false
+            vim.notify(tostring(err), vim.log.levels.ERROR, { title = 'opencode' })
+          end)
+      end
+
+      local function pick_agent()
+        local was_insert = vim.api.nvim_get_mode().mode:sub(1, 1) == 'i'
+        with_agents(function(available)
+          local choices = vim.deepcopy(available)
+          local ranks = { build = 1, plan = 2 }
+          table.sort(choices, function(a, b)
+            local first, second = ranks[a.agent] or math.huge, ranks[b.agent] or math.huge
+            return first ~= second and first < second or first == second and a.label < b.label
+          end)
+          table.insert(choices, 1, { label = 'Use session agent (no override)' })
+          require('opencode.promise.ui')
+            .select(choices, {
               prompt = 'Agent for this session:',
               format_item = function(choice)
                 return choice.label
               end,
             })
-          end)
-          :next(function(choice)
-            if choice and not draft.sending and win:valid() then
-              draft.agent = choice.agent
-              win:set_title(prompt_title(draft), 'left')
-            end
-          end)
-          :catch(function(err)
-            if err then
-              vim.notify(tostring(err), vim.log.levels.ERROR, { title = 'opencode' })
-            end
-          end)
-          :finally(function()
-            loading_agents = false
-            if not draft.sending and win:valid() then
-              vim.api.nvim_set_current_win(win.win)
-              if was_insert then
-                vim.cmd.startinsert()
+            :next(function(choice)
+              if choice and not draft.sending and win:valid() then
+                set_agent(choice)
               end
+            end)
+            :catch(function(err)
+              if err then
+                vim.notify(tostring(err), vim.log.levels.ERROR, { title = 'opencode' })
+              end
+            end)
+            :finally(function()
+              if not draft.sending and win:valid() then
+                vim.api.nvim_set_current_win(win.win)
+                if was_insert then
+                  vim.cmd.startinsert()
+                end
+              end
+            end)
+        end)
+      end
+
+      -- Like OpenCode's agent.cycle, but "session agent" stays in the loop so
+      -- an override can be dropped without opening the picker.
+      local function cycle_agent(step)
+        with_agents(function(available)
+          local order = { { label = 'session agent' } }
+          vim.list_extend(order, available)
+          local current = 1
+          for index, choice in ipairs(order) do
+            if choice.agent == draft.agent then
+              current = index
+              break
             end
-          end)
+          end
+          set_agent(order[(current - 1 + step) % #order + 1])
+        end)
       end
 
       local function submit()
@@ -516,7 +605,7 @@ return {
         zindex = 40,
         enter = true,
         minimal = false,
-        footer = ' <C-s> send · <C-Space> complete · <C-g>m model · <C-g>a agent · :q save draft ',
+        footer = ' <C-s> send · <C-Space> complete · <C-x>m model · <C-x>a agent · <S-Tab> cycle agent · :q save draft ',
         footer_pos = 'right',
         text = vim.split(draft.text, '\n', { plain = true }),
         -- Highlight Markdown without changing the completion filetype.
@@ -540,8 +629,25 @@ return {
         },
         keys = {
           submit = { '<C-s>', submit, mode = { 'n', 'i' }, desc = 'Submit prompt' },
-          model = { '<C-g>m', pick_model, mode = { 'n', 'i' }, desc = 'Pick prompt model' },
-          agent = { '<C-g>a', pick_agent, mode = { 'n', 'i' }, desc = 'Pick session agent' },
+          -- OpenCode's default leader is <C-x>; these maps are buffer-local.
+          model = { '<C-x>m', pick_model, mode = { 'n', 'i' }, desc = 'Pick prompt model' },
+          agent = { '<C-x>a', pick_agent, mode = { 'n', 'i' }, desc = 'Pick session agent' },
+          agent_next = {
+            '<S-Tab>',
+            function()
+              cycle_agent(1)
+            end,
+            mode = { 'n', 'i' },
+            desc = 'Next session agent',
+          },
+          agent_prev = {
+            '<C-x><S-Tab>',
+            function()
+              cycle_agent(-1)
+            end,
+            mode = { 'n', 'i' },
+            desc = 'Previous session agent',
+          },
           cancel = {
             '<Esc>',
             function(self)
@@ -602,6 +708,7 @@ return {
       }
       win.meta.opencode_draft = draft
       windows[draft.key] = win
+      style_border()
 
       vim.schedule(function()
         if win:valid() then
