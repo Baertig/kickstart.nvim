@@ -10,5 +10,12 @@ return {
       timeout = 4000,
       style = 'fancy',
     },
+    statuscolumn = {
+      enabled = true,
+      folds = {
+        open = false,
+        git_hl = true,
+      },
+    },
   },
 }

@@ -77,6 +77,19 @@ vim.opt.cursorline = true
 -- Minimal number of screen lines to keep above and below the cursor.
 vim.opt.scrolloff = 10
 
+-- Folding: Tree-sitter by default, starting with fold level 2
+vim.opt.foldmethod = 'expr'
+vim.opt.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+vim.opt.foldlevel = 2
+vim.opt.foldlevelstart = 2
+vim.opt.foldtext = "v:lua.require'custom.folding'.foldtext()"
+vim.opt.fillchars:append(vim.g.have_nerd_font and {
+  fold = ' ',
+  foldclose = '',
+  foldopen = '',
+  foldsep = ' ',
+} or { fold = ' ' })
+
 -- [[ Basic Keymaps ]]
 --  See `:help vim.keymap.set()`
 -- Clear highlights on search when pressing <Esc> in normal mode
@@ -580,6 +593,8 @@ require('lazy').setup({
       -- any other, such as 'tokyonight-storm', 'tokyonight-moon', or 'tokyonight-day'.
       vim.cmd.colorscheme 'tokyonight-night'
       vim.cmd.hi 'Comment guifg=#737DAA gui=italic'
+      vim.api.nvim_set_hl(0, 'Folded', { fg = '#7aa2f7', bg = '#24283b' })
+      vim.api.nvim_set_hl(0, 'FoldPreview', { fg = '#a9b1d6', bg = '#24283b', italic = true })
 
       -- You can configure highlights by doing something like:
       -- vim.cmd.hi 'Comment gui=none'
