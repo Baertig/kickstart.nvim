@@ -92,6 +92,22 @@ vim.opt.fillchars:append(vim.g.have_nerd_font and {
 
 -- [[ Basic Keymaps ]]
 --  See `:help vim.keymap.set()`
+
+-- Match macOS terminal zoom shortcuts when running in Neovide.
+if vim.g.neovide then
+  local modes = { 'n', 'i', 'v', 'c', 't' }
+  local function zoom_in()
+    vim.g.neovide_scale_factor = (vim.g.neovide_scale_factor or 1.0) * 1.1
+  end
+  local function zoom_out()
+    vim.g.neovide_scale_factor = (vim.g.neovide_scale_factor or 1.0) / 1.1
+  end
+
+  vim.keymap.set(modes, '<D-+>', zoom_in, { desc = 'Increase Neovide zoom' })
+  vim.keymap.set(modes, '<D-=>', zoom_in, { desc = 'Increase Neovide zoom' })
+  vim.keymap.set(modes, '<D-->', zoom_out, { desc = 'Decrease Neovide zoom' })
+end
+
 -- Clear highlights on search when pressing <Esc> in normal mode
 --  See `:help hlsearch`
 vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
