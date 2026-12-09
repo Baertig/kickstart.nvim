@@ -10,6 +10,8 @@ return {
       timeout = 4000,
       style = 'fancy',
     },
+    indent = { enabled = true },
+    scope = { enabled = true },
     statuscolumn = {
       enabled = true,
       folds = {
