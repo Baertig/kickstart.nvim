@@ -623,8 +623,10 @@ require('lazy').setup({
     'kylechui/nvim-surround',
     version = '*', -- Use for stability; omit to use `main` branch for the latest features
     event = 'VeryLazy',
-    config = function()
+    init = function()
       vim.g.nvim_surround_no_visual_mappings = true
+    end,
+    config = function()
       require('nvim-surround').setup()
       vim.keymap.set('x', 's', '<Plug>(nvim-surround-visual)', { desc = 'Add a surrounding pair around a visual selection' })
     end,
