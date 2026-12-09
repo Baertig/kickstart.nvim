@@ -4,3 +4,6 @@ test.sh
 nvim
 
 spell/
+
+# opencode plugin deps (installed per machine, not tracked)
+opencode/**/node_modules/

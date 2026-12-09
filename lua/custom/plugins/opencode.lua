@@ -3,6 +3,7 @@
 --
 -- Prerequisite: install the opencode CLI separately:
 --   brew install sst/tap/opencode    (or `npm i -g opencode-ai`)
+-- Also needs the `nvim-nav` plugin from `opencode/nvim-nav` (see README).
 return {
   'NickvanDyke/opencode.nvim',
   dependencies = {
@@ -193,21 +194,35 @@ return {
 
     ---Ask this workspace's OpenCode TUI to navigate to a session.
     ---
-    ---Depends on the `nvim-nav` OpenCode plugin (see
-    ---`~/.config/opencode/plugins/nvim-nav`). Scoping to this workspace relies on
+    ---Depends on the `nvim-nav` OpenCode plugin (`opencode/nvim-nav` in this
+    ---config, registered in the global `opencode.jsonc`; verify with
+    ---`:checkhealth custom`). Scoping to this workspace relies on
     ---the `x-opencode-directory` header that every `server` request already
     ---sends (Neovim's cwd); the plugin only navigates the TUI whose own location
     ---matches. Avoid a `location[directory]` query here: `curl` treats `[`/`]` as
     ---glob characters and would reject the URL. This is best-effort: if the
-    ---plugin isn't loaded the request simply fails and is ignored.
+    ---plugin isn't loaded the request fails and we warn once per session.
     ---@param server opencode.server.Server
     ---@param session_id string
+    local nav_failure_reported = false
     local function navigate_tui(server, session_id)
       server
         :request('/api/rpc/nvim-nav/open', 'POST', {
           input = { sessionID = session_id },
         })
-        :catch(function() end)
+        :catch(function()
+          if nav_failure_reported then
+            return
+          end
+          nav_failure_reported = true
+          vim.schedule(function()
+            vim.notify(
+              'nvim-nav OpenCode plugin did not respond, so the TUI was not switched. Run :checkhealth custom',
+              vim.log.levels.WARN,
+              { title = 'opencode' }
+            )
+          end)
+        end)
     end
 
     ---Pick a session, apply explicit agent/model choices, then durably deliver the draft.

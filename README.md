@@ -21,20 +21,18 @@ If you are experiencing issues, please make sure you have the latest versions.
 
 ### Install External Dependencies
 
-External Requirements:
-- Basic utils: `git`, `make`, `unzip`, C Compiler (`gcc`)
-- [ripgrep](https://github.com/BurntSushi/ripgrep#installation)
-- Clipboard tool (xclip/xsel/win32yank or other depending on platform)
-- A [Nerd Font](https://www.nerdfonts.com/): optional, provides various icons
-  - if you have it set `vim.g.have_nerd_font` in `init.lua` to true
-- Language Setup:
-  - If want to write Typescript, you need `npm`
-  - If want to write Golang, you will need `go`
-  - etc.
+Required CLI tools: `git`, `rg`, `curl`, `tar`, `unzip`, `make`, a C compiler,
+`tree-sitter` (CLI), `lazygit`, `gh` (authenticated) and `opencode`. Optional:
+`npm`, `go`, `python3` (Mason language servers), `prettierd`/`prettier`.
 
-> **NOTE**
-> See [Install Recipes](#Install-Recipes) for additional Windows and Linux specific notes
-> and quick install snippets
+OpenCode integration also needs the `nvim-nav` plugin from `opencode/nvim-nav`.
+Register it once in `~/.config/opencode/opencode.jsonc`:
+
+```jsonc
+"plugins": ["/absolute/path/to/this/config/opencode/nvim-nav"]
+```
+
+Run `:checkhealth custom` to verify all of the above.
 
 ### Install Kickstart
 
